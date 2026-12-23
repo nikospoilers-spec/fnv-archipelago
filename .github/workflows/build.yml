@@ -1,0 +1,24 @@
+name: Compilar DLL
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: xNVSE/NVSE
+          path: nvse_sdk
+      - uses: microsoft/setup-msbuild@v2
+      - name: Compilar
+        shell: pwsh
+        run: |
+          Copy-Item main.cpp nvse_sdk/nvse_plugin_example/main.cpp -Force
+          msbuild nvse_sdk/nvse_plugin_example/nvse_plugin_example.sln /m /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $dll = Get-ChildItem nvse_sdk -Recurse -Filter nvse_plugin_example.dll | Select-Object -First 1
+          Copy-Item $dll.FullName ArchipelagoFNV.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArchipelagoFNV
+          path: ArchipelagoFNV.dll
