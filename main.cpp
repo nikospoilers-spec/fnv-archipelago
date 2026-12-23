@@ -48,6 +48,21 @@ static void Append(const std::string& line) {
     f << line << "\n";
 }
 
+static std::map<UInt32, int> g_containers;
+
+// containers.txt: FormID|numero de check
+static void LoadContainers() {
+    std::ifstream f(AP_DIR "containers.txt");
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        size_t bar = line.find('|');
+        if (bar == std::string::npos) continue;
+        UInt32 id = strtoul(line.substr(0, bar).c_str(), NULL, 16);
+        g_containers[id] = atoi(line.substr(bar + 1).c_str());
+    }
+}
+
 static void LoadItemMap() {
     g_itemMap.clear();
     std::ifstream f(AP_DIR "items_map.txt");
@@ -160,6 +175,19 @@ bool Cmd_APSendGoal_Execute(COMMAND_ARGS) {
     return true;
 }
 
+bool Cmd_APCheckRef_Execute(COMMAND_ARGS) {
+    *result = 0;
+    TESObjectREFR* ref = NULL;
+    if (!ExtractArgs(EXTRACT_ARGS, &ref) || !ref) return true;
+    auto it = g_containers.find(ref->refID);
+    if (it == g_containers.end()) return true;
+    std::ofstream f(AP_DIR "events.txt", std::ios::app);
+    f << "CHECK|" << it->second << "\n";
+    *result = 1;
+    return true;
+}
+
+DEFINE_COMMAND_PLUGIN(APCheckRef, "Check de contenedor", 0, kParams_OneObjectRef);
 DEFINE_COMMAND_PLUGIN(APSeedId, "Identificador del multiworld", 0, NULL);
 DEFINE_COMMAND_PLUGIN(APHasItem, "Existe el objeto i", 0, kParams_OneInt);
 DEFINE_COMMAND_PLUGIN(APItemForm, "Form del objeto i", 0, kParams_OneInt);
@@ -192,7 +220,9 @@ bool NVSEPlugin_Load(NVSEInterface* nvse) {
     nvse->RegisterCommand(&kCommandInfo_APSendCheck);
     nvse->RegisterCommand(&kCommandInfo_APSendLevel);
     nvse->RegisterCommand(&kCommandInfo_APSendGoal);
+    nvse->RegisterCommand(&kCommandInfo_APCheckRef);
     LoadItemMap();
+    LoadContainers();
     Log("ArchipelagoFNV cargado");
     return true;
 }
