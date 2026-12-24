@@ -196,6 +196,27 @@ DEFINE_COMMAND_PLUGIN(APSendCheck, "Envia un check por numero", 0, kParams_OneIn
 DEFINE_COMMAND_PLUGIN(APSendLevel, "Envia un check de nivel", 0, kParams_OneInt);
 DEFINE_COMMAND_PLUGIN(APSendGoal, "Envia el objetivo completado", 0, NULL);
 
+// ---------------- Aviso de conexion en pantalla ----------------
+// El cliente reescribe commands.txt al conectarse. Si cambia con el juego
+// ya abierto, avisamos una vez. No detecta desconexiones.
+static FILETIME g_start;
+static bool g_notified = false;
+
+static void OnNVSEMessage(NVSEMessagingInterface::Message* msg) {
+    if (g_notified || msg->type != NVSEMessagingInterface::kMessage_MainGameLoop) return;
+    static DWORD last = 0;
+    DWORD tick = GetTickCount();
+    if (tick - last < 1000) return;
+    last = tick;
+    PlayerCharacter* player = PlayerCharacter::GetSingleton();
+    if (!player || !player->parentCell) return;   // todavia en el menu principal
+    WIN32_FILE_ATTRIBUTE_DATA info;
+    if (!GetFileAttributesExA(AP_DIR "commands.txt", GetFileExInfoStandard, &info)) return;
+    if (CompareFileTime(&info.ftLastWriteTime, &g_start) <= 0) return;
+    g_notified = true;
+    QueueUIMessage("Archipelago: conectado", 0, NULL, NULL, 4.0f, false);
+}
+
 extern "C" {
 
 bool NVSEPlugin_Query(const NVSEInterface* nvse, PluginInfo* info) {
@@ -204,6 +225,7 @@ bool NVSEPlugin_Query(const NVSEInterface* nvse, PluginInfo* info) {
     info->version = 1;
     if (nvse->nvseVersion < MAKE_NEW_VEGAS_VERSION(6, 0, 0)) return false;
     if (!nvse->isEditor) {
+        GetSystemTimeAsFileTime(&g_start);
         if (nvse->runtimeVersion < RUNTIME_VERSION_1_4_0_525) return false;
     }
     return true;
@@ -223,6 +245,12 @@ bool NVSEPlugin_Load(NVSEInterface* nvse) {
     nvse->RegisterCommand(&kCommandInfo_APCheckRef);
     LoadItemMap();
     LoadContainers();
+    if (!nvse->isEditor) {
+        NVSEMessagingInterface* messaging =
+            static_cast<NVSEMessagingInterface*>(nvse->QueryInterface(kInterface_Messaging));
+        if (messaging)
+            messaging->RegisterListener(nvse->GetPluginHandle(), "NVSE", OnNVSEMessage);
+    }
     Log("ArchipelagoFNV cargado");
     return true;
 }
